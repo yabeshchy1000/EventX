@@ -9,6 +9,7 @@ const required = [
   "DB_PASSWORD",
   "DB_NAME",
   "JWT_SECRET",
+  "GOOGLE_CLIENT_ID",
 ] as const;
 
 for (const key of required) {
@@ -36,6 +37,9 @@ export const env = {
     secret: process.env.JWT_SECRET as string,
     accessExpiresInSeconds: Number(process.env.JWT_ACCESS_EXPIRES_IN_SECONDS ?? 900),
     refreshExpiresInDays: Number(process.env.REFRESH_TOKEN_EXPIRES_IN_DAYS ?? 7),
+  },
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID as string,
   },
 };
 

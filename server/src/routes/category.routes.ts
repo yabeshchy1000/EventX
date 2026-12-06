@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { AppDataSource } from "../config/data-source.js";
 import { Category } from "../entities/Category.js";
-import z from "zod";
+import { z } from "zod";
 import { authenticate, authorize } from "../middleware/auth.js";
 import { dbErrorCode } from "../utils/dbError.js";
 import { parseId } from "../utils/parseId.js";
@@ -14,7 +14,7 @@ const categorySchema = z.object({
 });
 
 // Public: all categories
-router.get("/", async(_req, res)=> {
+router.get("/", async(_req, res) => {
   const categories = await repo().find({ order: { name: "ASC" } });
   res.json({ data: categories });
 });
@@ -22,7 +22,7 @@ router.get("/", async(_req, res)=> {
 // Admin: create
 router.post("/", authenticate, authorize("admin"), async (req, res) => {
   const parsed = categorySchema.safeParse(req.body);
-  if(!parsed.success) {
+  if (!parsed.success) {
     res.status(400).json({
       message: "Invalid category",
       errors: parsed.error.issues,

@@ -11,6 +11,7 @@ import { generateRefreshToken, hashToken } from "../utils/refreshToken.js";
 import { env } from "../config/env.js";
 import { IsNull } from "typeorm";
 import { clearRefreshCookie, REFRESH_COOKIE, setRefreshCookie } from "../utils/cookies.js";
+import { OAuth2Client } from "google-auth-library";
 
 const router = Router();
 
@@ -28,6 +29,20 @@ const loginSchema = z.object({
 });
 
 const DUMMY_HASH = await bcrypt.hash("dummy-password", 12);
+
+const googleClient = new OAuth2Client(env.google.clientId);
+
+const googleLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many attempts. Try again later." },
+});
+
+const googleSchema = z.object({
+  credential: z.string().min(20).max(4096),
+});
 
 const tokenRepo = () => AppDataSource.getRepository(RefreshToken);
 const userRepo = () => AppDataSource.getRepository(User);
@@ -56,6 +71,7 @@ function publicUser(user: User) {
     email: user.email,
     name: user.name,
     role: user.role,
+    avatar: user.avatar ?? null,
   };
 }
 
@@ -86,8 +102,71 @@ router.post("/admin/login", loginLimiter, async (req, res) => {
   );
 
   if (!user || !passwordOk || user.role !== "admin") {
-    res.status(401).json({ message: "Invalid email and password" });
+    res.status(401).json({ message: "Invalid email or password" });
     return;
+  }
+
+  const accessToken = signToken({ id: user.id, role: user.role });
+  const refreshToken = await createRefreshToken(user.id);
+  setRefreshCookie(res, refreshToken);
+
+  res.json({ accessToken, user: publicUser(user) });
+});
+
+// ----- GOOGLE LOGIN (customers) -----
+router.post("/google", googleLimiter, async (req, res) => {
+  const parsed = googleSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Google credential is required" });
+    return;
+  }
+
+  let payload;
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: parsed.data.credential,
+      audience: env.google.clientId,
+    });
+    payload = ticket.getPayload();
+  } catch {
+    res.status(401).json({ message: "Invalid google token" });
+    return;
+  }
+
+  if (!payload?.sub || !payload.email || payload.email_verified !== true) {
+    res.status(401).json({ message: "Google email is not verified" });
+    return;
+  }
+
+  const email = payload.email.toLowerCase();
+  const googleId = payload.sub;
+
+  let user = await userRepo().findOneBy({ googleId });
+
+  if (!user) {
+    const existing = await userRepo().findOneBy({ email });
+
+    if (existing) {
+      if (existing.role === "admin") {
+        res.status(403).json({ message: "Admin account must use the admin login" });
+        return;
+      }
+
+      existing.googleId = googleId;
+      user = await userRepo().save(existing);
+    } else {
+      user = await userRepo().save(
+        userRepo().create({
+          email,
+          name: (payload.name ?? email).slice(0, 150),
+          avatar: 
+            payload.picture && payload.picture.length <= 255 ? payload.picture : null,
+          googleId,
+          passwordHash: null,
+          role: "customer",
+        })
+      );
+    }
   }
 
   const accessToken = signToken({ id: user.id, role: user.role });
