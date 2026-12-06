@@ -1,0 +1,20 @@
+import "reflect-metadata";
+import app from "./app.js";
+import { AppDataSource } from "./config/data-source.js";
+import { env } from "./config/env.js";
+
+async function start() {
+  try {
+    await AppDataSource.initialize();
+    console.log("MySQL connected (TypeORM)");
+    
+    app.listen(env.port, () => {
+      console.log(`Server running on http://localhost:${env.port}`);
+    });
+  } catch (error) {
+    console.error("Failed to start server:", error);
+    process.exit();
+  }
+}
+
+start();
