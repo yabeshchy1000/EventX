@@ -29,9 +29,14 @@ export default function Layout() {
                 </button>
               </>
             ) : (
-              <Link className="btn" to="/login">
-                Sign in
-              </Link>
+              <>
+                <Link className="btn btn-outline" to="/login">
+                  Sign in
+                </Link>
+                <Link className="btn" to="/register">
+                  Sign up
+                </Link>
+              </>
             )}
           </nav>
         </div>

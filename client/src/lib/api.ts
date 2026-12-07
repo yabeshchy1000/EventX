@@ -109,6 +109,41 @@ api.interceptors.response.use(
   }
 );
 
+export function getErrorCode(error: unknown):string | undefined {
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data as { code?: string } | undefined;
+    return data?.code;
+  }
+  return undefined;
+}
+
+const PENDING_EMAIL = "eventx_pending_email";
+
+// the email waiting for verification (survives a page refresh)
+export const pendingEmail = {
+  get() {
+    try {
+      return sessionStorage.getItem(PENDING_EMAIL);
+    } catch {
+      return null;
+    }
+  },
+  set(email: string) {
+    try {
+      sessionStorage.setItem(PENDING_EMAIL, email);
+    } catch {
+      /* ignore */
+    }
+  },
+  clear() {
+    try {
+      sessionStorage.removeItem(PENDING_EMAIL);
+    } catch {
+      /* ignore */
+    }
+  },
+};
+
 export const authApi = {
   async adminLogin(email: string, password: string) {
     const res = await plain.post<AuthResponse>("/auth/admin/login", {
@@ -116,6 +151,39 @@ export const authApi = {
       password,
     });
     sessionFlag.set();
+    return res.data;
+  },
+
+  async customerLogin(email: string, password: string) {
+    const res = await plain.post<AuthResponse>("/auth/login", {
+      email,
+      password,
+    });
+    sessionFlag.set();
+    return res.data;
+  },
+
+  async register(name: string, email: string, password: string) {
+    const res = await await plain.post<{ message: string; email: string }>(
+      "/auth/register",
+      { name, email, password }
+    );
+    return res.data;
+  },
+
+  async verifyEmail(email: string, code: string) {
+    const res = await plain.post<AuthResponse>("/auth/verify-email", {
+      email,
+      code,
+    });
+    sessionFlag.set();
+    return res.data;
+  },
+
+  async resendCode(email: string) {
+    const res = await plain.post<{ message: string }>("/auth/resend-code", {
+      email,
+    });
     return res.data;
   },
 

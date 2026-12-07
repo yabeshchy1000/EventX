@@ -9,6 +9,8 @@ import AdminLoginPage from "./pages/AdminLoginPage";
 import { ForbiddenPage, NotFoundPage } from "./pages/StatusPages";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
+import RegisterPage from "./pages/RegisterPage";
+import VerifyEmailPage from "./pages/VerifyEmailPage";
 
 export default function App() {
   const dispatch = useAppDispatch();
@@ -22,6 +24,8 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
         <Route path="login" element={<LoginPage />} />
+        <Route path="register" element={<RegisterPage />} />
+        <Route path="verify-email" element={<VerifyEmailPage />} />
         <Route path="admin/login" element={<AdminLoginPage />} />
         <Route path="forbidden" element={<ForbiddenPage />} />
 

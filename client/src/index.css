@@ -50,3 +50,22 @@ body {
 .error { color: var(--danger); font-size: 0.9rem; margin: 0.25rem 0 0.75rem; }
 .google-wrap { display: flex; justify-content: center; margin-top: 1rem; }
 .center-text { text-align: center; color: var(--muted); }
+
+.btn.full { width: 100%; }
+.muted { color: var(--muted); font-size: 0.9rem; }
+.info { color: #2e7d32; font-size: 0.9rem; margin: 0.25rem 0 0.75rem; }
+.divider {
+  display: flex; align-items: center; gap: 0.75rem;
+  margin: 1.25rem 0 1rem; color: var(--muted); font-size: 0.85rem;
+}
+.divider::before, .divider::after {
+  content: ""; flex: 1; height: 1px; background: var(--border);
+}
+.otp { text-align: center; font-size: 1.5rem; letter-spacing: 0.5rem; }
+.link-btn {
+  background: none; border: none; padding: 0; font: inherit;
+  color: var(--primary); cursor: pointer; text-decoration: underline;
+}
+.link-btn:disabled { color: var(--muted); cursor: not-allowed; text-decoration: none; }
+
+.nav a.btn-outline { color: var(--primary); }

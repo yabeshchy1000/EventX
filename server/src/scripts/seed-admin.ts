@@ -26,6 +26,7 @@ if (existing) {
     googleId: null,
     passwordHash: await bcrypt.hash(password, 12),
     role: "admin",
+    emailVerified: true,
   });
 
   await repo.save(admin);

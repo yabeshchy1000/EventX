@@ -10,6 +10,11 @@ const required = [
   "DB_NAME",
   "JWT_SECRET",
   "GOOGLE_CLIENT_ID",
+  "SMTP_HOST",
+  "SMTP_PORT",
+  "SMTP_USER",
+  "SMTP_PASS",
+  "MAIL_FROM",
 ] as const;
 
 for (const key of required) {
@@ -40,6 +45,13 @@ export const env = {
   },
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID as string,
+  },
+  mail: {
+    host: process.env.SMTP_HOST as string,
+    port: Number(process.env.SMTP_PORT),
+    user: process.env.SMTP_USER as string,
+    pass: process.env.SMTP_PASS as string,
+    from: process.env.MAIL_FROM as string,
   },
 };
 
