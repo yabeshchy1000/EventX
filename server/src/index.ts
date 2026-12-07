@@ -13,7 +13,7 @@ async function start() {
     });
   } catch (error) {
     console.error("Failed to start server:", error);
-    process.exit();
+    process.exit(1);
   }
 }
 

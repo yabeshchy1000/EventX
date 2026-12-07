@@ -30,6 +30,9 @@ export class User {
   @Column({ type: "enum", enum: ["customer", "admin"], default: "customer" })
   role!: UserRole;
 
+  @Column({ type: "boolean", default: false })
+  emailVerified!: boolean;
+
   @CreateDateColumn()
   createdAt!: Date;
 }

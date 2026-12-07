@@ -4,6 +4,9 @@ import helmet from "helmet";
 import { env } from "./config/env.js";
 import authRoutes from "./routes/auth.routes.js"
 import cookieParser from "cookie-parser";
+import categoryRoutes from "./routes/category.routes.js";
+import eventRoutes from "./routes/event.routes.js";
+import { notFound, errorHandler } from "./middleware/errorHandler.js";
 
 const app = express();
 
@@ -16,6 +19,16 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+app.use("/api/auth", (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+
 app.use("/api/auth", authRoutes);
+app.use("/api/categories", categoryRoutes);
+app.use("/api/events", eventRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;
