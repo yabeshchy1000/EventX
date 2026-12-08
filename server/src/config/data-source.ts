@@ -6,6 +6,8 @@ import { Category } from "../entities/Category.js";
 import { Event } from "../entities/Event.js";
 import { RefreshToken } from "../entities/RefreshToken.js";
 import { EmailVerification } from "../entities/EmailVerification.js";
+import { Wishlist } from "../entities/Wishlist.js";
+import { Booking } from "../entities/Booking.js";
 
 export const AppDataSource = new DataSource({
   type: "mysql",
@@ -16,7 +18,7 @@ export const AppDataSource = new DataSource({
   database: env.db.database,
   synchronize: env.nodeEnv !== "production",
   logging: ["error", "warn"],
-  entities: [User, Category, Event, RefreshToken, EmailVerification],
+  entities: [User, Category, Event, RefreshToken, EmailVerification, Wishlist, Booking],
   extra:
     env.nodeEnv === "development" ? { allowPublicKeyRetrieval: true } : {},
 });
