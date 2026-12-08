@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useAppDispatch } from "./app/hooks";
+import { useAppDispatch, useAppSelector } from "./app/hooks";
 import { restoreSession } from "./features/auth/authSlice";
 import { Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
@@ -14,9 +14,22 @@ import VerifyEmailPage from "./pages/VerifyEmailPage";
 import EventDetailsPage from "./pages/EventDetailsPage";
 import AdminLayout from "./components/AdminLayout";
 import AdminCategoriesPage from "./pages/AdminCategoriesPage";
+import AdminEventsPage from "./pages/AdminEventsPage";
+import AdminEventFormPage from "./pages/AdminEventFormPage";
+import { fetchWishlistIds } from "./features/wishlist/wishlistSlice";
+import WishlistPage from "./pages/WishlistPage";
+import BookingsPage from "./pages/BookingsPage";
 
 export default function App() {
   const dispatch = useAppDispatch();
+  const user = useAppSelector((state) => state.auth.user);
+  const role = user?.role;
+  const userId = user?.id;
+
+  // fill the hearts as soon as the customer is signed in
+  useEffect(() => {
+    if (role === "customer") dispatch(fetchWishlistIds());
+  }, [dispatch, role, userId]);
 
   useEffect(() => {
     dispatch(restoreSession());
@@ -37,7 +50,15 @@ export default function App() {
           <Route path="admin" element={<AdminLayout />}>
             <Route index element={<AdminDashboardPage />} />
             <Route path="categories" element={<AdminCategoriesPage />} />
+            <Route path="events" element={<AdminEventsPage />} />
+            <Route path="events/new" element={<AdminEventFormPage />} />
+            <Route path="events/:id/edit" element={<AdminEventFormPage />} />
           </Route>
+        </Route>
+
+        <Route element={<ProtectedRoute roles={["customer"]} />}>
+          <Route path="wishlist" element={<WishlistPage />} />
+          <Route path="bookings" element={<BookingsPage />} />
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />

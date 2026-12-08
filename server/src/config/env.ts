@@ -15,6 +15,9 @@ const required = [
   "SMTP_USER",
   "SMTP_PASS",
   "MAIL_FROM",
+  "CLOUDINARY_CLOUD_NAME",
+  "CLOUDINARY_API_KEY",
+  "CLOUDINARY_API_SECRET",
 ] as const;
 
 for (const key of required) {
@@ -52,6 +55,11 @@ export const env = {
     user: process.env.SMTP_USER as string,
     pass: process.env.SMTP_PASS as string,
     from: process.env.MAIL_FROM as string,
+  },
+  cloudinary: {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME as string,
+    apiKey: process.env.CLOUDINARY_API_KEY as string,
+    apiSecret: process.env.CLOUDINARY_API_SECRET as string,
   },
 };
 

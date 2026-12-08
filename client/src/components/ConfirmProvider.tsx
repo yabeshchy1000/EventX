@@ -46,7 +46,9 @@ export default function ConfirmProvider({ children }: { children: ReactNode }) {
         {options && (
           <div className="modal-body">
             <h2 id="confirm-title">{options.title}</h2>
-            {options.message && <p>{options.message}</p> }
+            {options.message && (
+              <p style={{ whiteSpace: "pre-line" }} >{options.message}</p>
+            )}
             <div className="modal-actions">
               <button
                 type="button"

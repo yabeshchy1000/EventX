@@ -3,9 +3,17 @@ import authReducer, { sessionEnded, sessionRefreshed } from "../features/auth/au
 import { configureApi } from "../lib/api";
 import eventsReducer from "../features/events/eventsSlice";
 import uiReducer, { addToast } from "../features/ui/uiSlice";
+import wishlistReducer from "../features/wishlist/wishlistSlice";
+import bookingsReducer from "../features/bookings/bookingsSlice";
 
 export const store = configureStore({
-  reducer: { auth: authReducer, events: eventsReducer, ui: uiReducer },
+  reducer: { 
+    auth: authReducer, 
+    events: eventsReducer, 
+    ui: uiReducer,
+    wishlist: wishlistReducer,
+    bookings: bookingsReducer,
+  },
 });
 
 configureApi({
