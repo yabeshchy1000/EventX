@@ -1,14 +1,17 @@
 import { Link, Outlet, useNavigate } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { logout } from "../features/auth/authSlice";
+import { useToast } from "../hooks/useToast";
 
 export default function Layout() {
   const user = useAppSelector((state) => state.auth.user);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const toast = useToast();
 
   async function handleLogout() {
     await dispatch(logout());
+    toast.success("You have been signed out.");
     navigate("/");
   }
 
@@ -16,8 +19,8 @@ export default function Layout() {
     <>
       <header className="header">
         <div className="container header-inner">
-          <Link to="/" className="brand">
-            EventX
+          <Link to="/" className="brand" aria-label="EventX home">
+            <img src="/eventx-logo.png" alt="EventX" className="brand-logo" />
           </Link>
           <nav className="nav">
             {user?.role === "admin" && <Link to="/admin">Dashboard</Link> }
