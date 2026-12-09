@@ -5,9 +5,11 @@ import { fetchEventById } from "../features/events/eventsSlice";
 import { formatDateTime, formatPrice } from "../lib/format";
 import { useToast } from "../hooks/useToast";
 import WishlistButton from "../components/WishlistButton";
-import { createBooking } from "../features/bookings/bookingsSlice";
+import { createBooking, getPaymentUrl } from "../features/bookings/bookingsSlice";
 import { MAX_TICKETS_PER_EVENT } from "../lib/constants";
 import { useConfirm } from "../lib/confirm";
+import { getErrorMessage } from "../lib/api";
+import ReviewSection from "../components/ReviewSection";
 
 export default function EventDetailsPage() {
   const { id: idParam } = useParams();
@@ -84,8 +86,25 @@ export default function EventDetailsPage() {
       const receipt = await dispatch(
         createBooking({ eventId, quantity: qty })
       ).unwrap();
-      toast.success(`Booked! Your reference is ${receipt.reference}.`);
-      navigate("/bookings");
+
+      // Free event: already confirmed, no payment needed
+      if (receipt.status === "confirmed") {
+        toast.success(`Booked! Your reference is ${receipt.reference}.`);
+        navigate("/bookings");
+        return;
+      }
+
+      // Paid event: card details are typed on Stripe's page, never on our server
+      try {
+        window.location.assign(await getPaymentUrl(receipt.id));
+        return;
+      } catch (payError) {
+        // The tickets stay held for 30 minutes, so the customer can pay from My bookings
+        toast.error(getErrorMessage(payError));
+        navigate("/bookings");
+        return;
+      }
+
     } catch (error) {
       toast.error(
         typeof error === "string" ? error : "Booking failed. Please try again."
@@ -206,6 +225,8 @@ export default function EventDetailsPage() {
           )}
         </div>
       )}
+
+      <ReviewSection eventId={event.id} />
     </article>
   );
 }

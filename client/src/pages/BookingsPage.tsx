@@ -1,16 +1,26 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
-import { cancelBooking, fetchBookings } from "../features/bookings/bookingsSlice";
+import { cancelBooking, fetchBookings, getPaymentUrl, syncBooking } from "../features/bookings/bookingsSlice";
 import { formatDateTime, formatPrice } from "../lib/format";
 import { useConfirm } from "../lib/confirm";
 import { useToast } from "../hooks/useToast";
 import type { Booking } from "../types/booking";
+import { getErrorMessage } from "../lib/api";
 
 function statusOf(booking: Booking) {
   if (booking.status === "cancelled") {
     return { label: "Cancelled", className: "tag tag-danger" };
   }
+
+  if (booking.status === "pending") {
+  const timeIsUp =
+    !!booking.expiresAt && new Date(booking.expiresAt).getTime() <= Date.now();
+  return timeIsUp
+    ? { label: "Payment expired", className: "tag tag-danger" }
+    : { label: "Awaiting payment", className: "tag tag-warn" };
+  }
+
   if (new Date(booking.event.eventDate).getTime() <= Date.now()) {
     return { label: "Completed", className: "tag tag-muted" };
   }
@@ -23,15 +33,65 @@ export default function BookingsPage() {
   const confirm = useConfirm();
   const { items, status, error } = useAppSelector((state) => state.bookings);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [params, setParams] = useSearchParams();
+
+  // Remembers which Stripe return was already handled (StrictMode runs effects twice in dev)
+  const handledReturn = useRef<string | null>(null);
 
   useEffect(() => {
-    dispatch(fetchBookings());
-  }, [dispatch]);
+    const returned = params.get("checkout");
+    const bookingId = Number(params.get("booking"));
+    const fromStripe = !!returned && Number.isInteger(bookingId) && bookingId > 0;
+
+    async function load() {
+      if (fromStripe) {
+        const key = `${returned}-${bookingId}`;
+
+        // Already handled: just reload the list, do not toast or sync again
+        if (handledReturn.current !== key) {
+          handledReturn.current = key;
+
+          try {
+            await syncBooking(bookingId);
+          } catch {
+            /* the list below still shows the real status */
+          }
+
+          if (returned === "success") {
+            toast.success("Payment received. Thank you!");
+          } else {
+            toast.info("Payment cancelled. Your tickets are held for 30 minutes. Press Pay now to try again.");
+          }
+
+          // Remove the query so a page refresh does not repeat this
+          setParams({}, { replace: true });
+        }
+      }
+
+      dispatch(fetchBookings());
+    }
+
+    load();
+  }, [dispatch, params, setParams, toast]);
+
+  async function pay(booking: Booking) {
+    setBusyId(booking.id);
+    try {
+      window.location.assign(await getPaymentUrl(booking.id));
+    } catch (e) {
+      toast.error(getErrorMessage(e));
+      dispatch(fetchBookings());
+      setBusyId(null);
+    }
+  }
 
   async function cancel(booking: Booking) {
+    const paid = booking.status === "confirmed" && Number(booking.totalAmount)  > 0;
     const ok = await confirm({
       title: "Cancel this booking?",
-      message: `${booking.quantity} ticket${booking.quantity === 1 ? "" : "s"} for "${booking.event.title}" will be cancelled and returned to the event. This cannot be undone.`,
+      message: `${booking.quantity} ticket${booking.quantity === 1 ? "" : "s"} for "${booking.event.title}" will be cancelled and returned to the event.${
+        paid ? " Your payment will be refunded to your card." : ""
+      } This cannot be undone.`,
       confirmText: "Cancel booking",
       cancelText: "Keep booking",
       danger: true,
@@ -40,8 +100,12 @@ export default function BookingsPage() {
 
     setBusyId(booking.id);
     try {
-      await dispatch(cancelBooking(booking.id)).unwrap();
-      toast.success("Booking cancelled.");
+      const result = await dispatch(cancelBooking(booking.id)).unwrap();
+      toast.success(
+        result.refunded
+          ? "Booking cancelled. Your refund is on its way (5-10 business days)."
+          : "Booking cancelled."
+      );
     } catch (e) {
       toast.error(typeof e === "string" ? e : "Could not cancel the booking.");
       dispatch(fetchBookings());
@@ -84,7 +148,10 @@ export default function BookingsPage() {
         <ul className="booking-list">
           {items.map((booking) => {
             const state = statusOf(booking);
-            const canCancel = state.label === "Confirmed";
+
+            const canPay = state.label === "Awaiting payment";
+            const canCancel = canPay || state.label === "Confirmed";
+
             return (
               <li key={booking.id} className="booking-card">
                 {booking.event.imageUrl ? (
@@ -116,15 +183,36 @@ export default function BookingsPage() {
                   </p>
                 </div>
 
-                {canCancel && (
-                  <button
-                    className="btn btn-danger btn-sm"
-                    disabled={busyId === booking.id}
-                    onClick={() => cancel(booking)}
-                  >
-                    Cancel
-                  </button>
-                )}
+                <div className="booking-actions">
+                  {canPay && (
+                    <button
+                      className="btn btn-sm"
+                      disabled={busyId === booking.id}
+                      onClick={() => pay(booking)}
+                    >
+                      Pay now
+                    </button>
+                  )}
+
+                  {booking.status === "confirmed" && (
+                    <Link
+                      className="btn btn-outline btn-sm"
+                      to={`/bookings/${booking.id}`}
+                    >
+                      View ticket
+                    </Link>
+                  )}
+
+                  {canCancel && (
+                    <button
+                      className="btn btn-danger btn-sm"
+                      disabled={busyId === booking.id}
+                      onClick={() => cancel(booking)}
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </li>
             );
           })}

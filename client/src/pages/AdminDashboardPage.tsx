@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAppSelector } from "../app/hooks";
 import { api, getErrorMessage } from "../lib/api";
+import { formatPrice } from "../lib/format";
 
 interface Stats {
   totalEvents: number;
@@ -8,6 +9,8 @@ interface Stats {
   categories: number;
   ticketsSold: number;
   soldOutEvents: number;
+  revenue: string;
+  bookings: { pending: number; confirmed: number; cancelled: number };
 }
 
 export default function AdminDashboardPage() {
@@ -32,8 +35,12 @@ export default function AdminDashboardPage() {
     };
   }, []);
 
-  const cards = stats
+  const cards: { label: string; value: string | number }[] = stats
     ? [
+      { label: "Revenue (paid bookings)", value: formatPrice(stats.revenue) },
+      { label: "Confirmed bookings", value: stats.bookings.confirmed },
+      { label: "Awaiting payment", value: stats.bookings.pending },
+      { label: "Cancelled bookings", value: stats.bookings.cancelled },
       { label: "Total events", value: stats.totalEvents },
       { label: "Upcoming events", value: stats.upcomingEvents },
       { label: "Categories", value: stats.categories },

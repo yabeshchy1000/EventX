@@ -10,10 +10,6 @@ const required = [
   "DB_NAME",
   "JWT_SECRET",
   "GOOGLE_CLIENT_ID",
-  "SMTP_HOST",
-  "SMTP_PORT",
-  "SMTP_USER",
-  "SMTP_PASS",
   "MAIL_FROM",
   "CLOUDINARY_CLOUD_NAME",
   "CLOUDINARY_API_KEY",
@@ -32,6 +28,10 @@ if ((process.env.JWT_SECRET as string).length <32) {
 
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? "development",
+
+  // Only for the very first deploy: lets TypeORM create the tables. Turn it off afterwards.
+  dbSynchronize: process.env.DB_SYNCHRONIZE === "true",
+
   port: Number(process.env.PORT),
   clientUrl: process.env.CLIENT_URL as string,
   db: {
@@ -50,16 +50,18 @@ export const env = {
     clientId: process.env.GOOGLE_CLIENT_ID as string,
   },
   mail: {
-    host: process.env.SMTP_HOST as string,
-    port: Number(process.env.SMTP_PORT),
-    user: process.env.SMTP_USER as string,
-    pass: process.env.SMTP_PASS as string,
+    apiKey: process.env.BREVO_API_KEY as string,
     from: process.env.MAIL_FROM as string,
   },
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME as string,
     apiKey: process.env.CLOUDINARY_API_KEY as string,
     apiSecret: process.env.CLOUDINARY_API_SECRET as string,
+  },
+  stripe: {
+    secretKey: process.env.STRIPE_SECRET_KEY ?? "",
+    webhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? "",
+    currency: (process.env.STRIPE_CURRENCY ?? "npr").toLowerCase(),
   },
 };
 

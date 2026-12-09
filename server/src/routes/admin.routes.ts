@@ -5,6 +5,7 @@ import { Event } from "../entities/Event.js";
 import { Category } from "../entities/Category.js";
 import multer from "multer";
 import { uploadEventImage } from "../config/cloudinary.js";
+import { Booking, type BookingStatus } from "../entities/Booking.js";
 
 const router = Router();
 
@@ -64,10 +65,25 @@ router.get("/stats", async (_req, res) => {
         .getCount(),
     ]);
 
-    const sales = await eventRepo
-      .createQueryBuilder("event")
-      .select("COALESCE(SUM(event.totalTickets - event.availableTickets), 0)", "sold")
-      .getRawOne<{ sold: string }>();
+    // Only paid (confirmed) bookings count as sales and revenue
+    const bookingRepo = AppDataSource.getRepository(Booking);
+
+    const sales = await bookingRepo
+      .createQueryBuilder("b")
+      .select("COALESCE(SUM(b.quantity), 0)", "sold")
+      .addSelect("COALESCE(SUM(b.totalAmount), 0)", "revenue")
+      .where("b.status = :status", { status: "confirmed" })
+      .getRawOne<{ sold: string; revenue: string }>();
+
+    const byStatus = await bookingRepo
+      .createQueryBuilder("b")
+      .select("b.status", "status")
+      .addSelect("COUNT(*)", "count")
+      .groupBy("b.status")
+      .getRawMany<{ status: BookingStatus; count: string }>();
+
+    const countOf = (status: BookingStatus) =>
+      Number(byStatus.find((row) => row.status === status)?.count ?? 0);
 
     res.json({
       data: {
@@ -76,8 +92,55 @@ router.get("/stats", async (_req, res) => {
         categories,
         ticketsSold: Number(sales?.sold ?? 0),
         soldOutEvents,
+        revenue: Number(sales?.revenue ?? 0).toFixed(2),
+        bookings: {
+          pending: countOf("pending"),
+          confirmed: countOf("confirmed"),
+          cancelled: countOf("cancelled"),
+        },
       },
     });
+});
+
+// ---------- All bookings (customer + payment info) ----------
+router.get("/bookings", async (req, res) => {
+  const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+  const limit = 20;
+  const status = typeof req.query.status === "string" ? req.query.status : "";
+
+  const qb = AppDataSource.getRepository(Booking)
+    .createQueryBuilder("b")
+    .innerJoinAndSelect("b.user", "u")
+    .innerJoinAndSelect("b.event", "e")
+    .orderBy("b.createdAt", "DESC")
+    .addOrderBy("b.id", "DESC")
+    .skip((page - 1) * limit)
+    .take(limit);
+
+  // Only known statuses are accepted as a filter
+  if (["pending", "confirmed", "cancelled"].includes(status)) {
+    qb.where("b.status = :status", { status });
+  }
+
+  const [rows, total] = await qb.getManyAndCount();
+
+  res.json({
+    data: rows.map((b) => ({
+      id: b.id,
+      reference: b.reference,
+      status: b.status,
+      quantity: b.quantity,
+      unitPrice: b.unitPrice,
+      totalAmount: b.totalAmount,
+      paymentIntentId: b.paymentIntentId,
+      paidAt: b.paidAt,
+      refundedAt: b.refundedAt,
+      createdAt: b.createdAt,
+      customer: { name: b.user.name, email: b.user.email },
+      event: { id: b.event.id, title: b.event.title, eventDate: b.event.eventDate },
+    })),
+    meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+  });
 });
 
 export default router;
