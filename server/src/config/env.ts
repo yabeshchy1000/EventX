@@ -10,6 +10,7 @@ const required = [
   "DB_NAME",
   "JWT_SECRET",
   "GOOGLE_CLIENT_ID",
+  "BREVO_API_KEY",
   "MAIL_FROM",
   "CLOUDINARY_CLOUD_NAME",
   "CLOUDINARY_API_KEY",
