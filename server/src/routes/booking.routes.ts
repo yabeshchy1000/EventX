@@ -7,9 +7,14 @@ import { Booking } from "../entities/Booking.js";
 import { Event } from "../entities/Event.js";
 import { authenticate, authorize } from "../middleware/auth.js";
 import { parseId } from "../utils/parseId.js";
+import { stripe, settleBooking, releaseBooking, refundBooking } from "../services/payments.js";
+import { env } from "../config/env.js";
 
 // One customer can hold at most this many tickets for one event
 export const MAX_PER_EVENT = 10;
+
+// time for payment 
+export const HOLD_MINUTES = 30;
 
 const router = Router();
 
@@ -25,6 +30,34 @@ const bookingLimiter = rateLimit({
   legacyHeaders: false,
   message: { message: "Too many booking attempts. Try again later." },
 });
+
+// Payment page and cancel talk to Stripe, so repeated clicks are limited per IP
+const actionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many attempts. Try again in a few minutes." },
+});
+
+// The customer gets only these fields. Stripe ids stay on the server.
+// We list the fields we WANT (instead of removing the ones we don't), so a column added to Booking later can never leak by accident.
+function publicBooking(b: Booking) {
+  return {
+    id: b.id,
+    reference: b.reference,
+    quantity: b.quantity,
+    unitPrice: b.unitPrice,
+    totalAmount: b.totalAmount,
+    status: b.status,
+    expiresAt: b.expiresAt,
+    paidAt: b.paidAt,
+    refundedAt: b.refundedAt,
+    cancelledAt: b.cancelledAt,
+    createdAt: b.createdAt,
+    event: b.event,
+  };
+}
 
 const createSchema = z.object({
   eventId: z.coerce
@@ -65,7 +98,32 @@ router.get("/", async (req, res) => {
     .addOrderBy("b.id", "DESC")
     .getMany();
 
-  res.json({ data: rows });
+  res.json({ data: rows.map(publicBooking) })
+});
+
+// ---------- One booking (used by the ticket page) ----------
+router.get("/:id", async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) {
+    res.status(400).json({ message: "Invalid booking id" });
+    return;
+  }
+
+  // Someone else's booking looks exactly like a missing one
+  const booking = await bookingRepo()
+    .createQueryBuilder("b")
+    .innerJoin("b.user", "u")
+    .innerJoinAndSelect("b.event", "event")
+    .leftJoinAndSelect("event.category", "category")
+    .where("b.id = :id AND u.id = :userId", { id, userId: req.user!.id })
+    .getOne();
+
+  if (!booking) {
+    res.status(404).json({ message: "Booking not found" });
+    return;
+  }
+
+  res.json({ data: publicBooking(booking) });
 });
 
 // ---------- Book tickets ----------
@@ -111,10 +169,10 @@ router.post("/", bookingLimiter, async (req, res) => {
         .innerJoin("b.user", "u")
         .innerJoin("b.event", "e")
         .select("COALESCE(SUM(b.quantity), 0)", "held")
-        .where("u.id = :userId AND e.id = :eventId AND b.status = :status", {
+        .where("u.id = :userId AND e.id = :eventId AND b.status IN (:...statuses)", {
           userId,
           eventId,
-          status: "confirmed",
+          statuses: ["pending", "confirmed"],
         })
         .getRawOne<{ held: string }>();
 
@@ -148,8 +206,11 @@ router.post("/", bookingLimiter, async (req, res) => {
           quantity,
           unitPrice: event.price,
           totalAmount: ((unitPaisa * quantity) / 100).toFixed(2),
-          status: "confirmed",
+          status: unitPaisa === 0 ? "confirmed" : "pending",
+          expiresAt:
+            unitPaisa === 0 ? null : new Date(Date.now() + HOLD_MINUTES * 60 * 1000),
           cancelledAt: null,
+          stripeSessionId: null,
         })
       );
     });
@@ -173,8 +234,119 @@ router.post("/", bookingLimiter, async (req, res) => {
   }
 });
 
+// ---------- Create Stripe Checkout Session ----------
+router.post("/:id/checkout", actionLimiter, async (req, res) => {
+  const id = parseId(req.params.id);
+
+  if (!id) {
+    res.status(400).json({ message: "Invalid booking id" });
+    return;
+  }
+
+  if (!env.stripe.secretKey) {
+    res.status(503).json({ message: "Stripe is not configured" });
+    return;
+  }
+
+  const booking = await bookingRepo()
+    .createQueryBuilder("b")
+    .innerJoinAndSelect("b.event", "event")
+    .innerJoin("b.user", "u")
+    .where("b.id = :id AND u.id = :userId", {
+      id,
+      userId: req.user!.id,
+    })
+    .getOne();
+
+  if (!booking) {
+    res.status(404).json({ message: "Booking not found" });
+    return;
+  }
+
+  if (booking.status !== "pending") {
+    res.status(409).json({ message: "Booking is not awaiting payment" });
+    return;
+  }
+
+  if (booking.expiresAt && booking.expiresAt.getTime() <= Date.now()) {
+    res.status(409).json({ message: "Payment time has ended. Please book again." });
+    return;
+  }
+
+  // Reuse an existing open Checkout Session
+  if (booking.stripeSessionId) {
+    const existingSession = await stripe.checkout.sessions.retrieve(
+      booking.stripeSessionId
+    );
+
+    if (existingSession.status === "open" && existingSession.url) {
+      res.json({ url: existingSession.url });
+      return;
+    }
+  }
+
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+
+    // 2 more minutes than stripe
+    expires_at: Math.floor(Date.now() / 1000) + (HOLD_MINUTES + 2) * 60,
+
+    line_items: [
+      {
+        price_data: {
+          currency: env.stripe.currency,
+          product_data: {
+            name: booking.event.title,
+          },
+          unit_amount: Math.round(Number(booking.unitPrice) * 100),
+        },
+        quantity: booking.quantity,
+      },
+    ],
+
+    metadata: {
+      bookingId: String(booking.id),
+      bookingReference: booking.reference,
+    },
+
+    // Send the customer back to My bookings; the page then asks the server to sync
+    success_url: `${env.clientUrl}/bookings?checkout=success&booking=${booking.id}`,
+    cancel_url: `${env.clientUrl}/bookings?checkout=cancelled&booking=${booking.id}`,
+  });
+
+  await bookingRepo().update(booking.id, {
+    stripeSessionId: session.id,
+  });
+
+  res.json({ url: session.url });
+});
+
+// ---------- Ask Stripe what happened (called after returning from the payment page) ----------
+router.post("/:id/sync", async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) {
+    res.status(400).json({ message: "Invalid booking id" });
+    return;
+  }
+
+  // Someone else's booking looks exactly like a missing one
+  const booking = await bookingRepo()
+    .createQueryBuilder("b")
+    .innerJoin("b.user", "u")
+    .where("b.id = :id AND u.id = :userId", { id, userId: req.user!.id })
+    .getOne();
+
+  if (!booking) {
+    res.status(404).json({ message: "Booking not found" });
+    return;
+  }
+
+  await settleBooking(id);
+  res.json({ data: { ok: true } });
+});
+
 // ---------- Cancel a booking ----------
-router.post("/:id/cancel", async (req, res) => {
+router.post("/:id/cancel", actionLimiter, async (req, res) => {
   const id = parseId(req.params.id);
   if (!id) {
     res.status(400).json({ message: "Invalid booking id" });
@@ -194,6 +366,56 @@ router.post("/:id/cancel", async (req, res) => {
   if (!booking) {
     res.status(404).json({ message: "Booking not found" });
     return;
+  }
+
+    // Unpaid bookings: close the payment page and release the reserved tickets
+  if (booking.status === "pending") {
+    if (booking.stripeSessionId) {
+      try {
+        await stripe.checkout.sessions.expire(booking.stripeSessionId);
+      } catch {
+        // It may have already been paid or expired; settleBooking checks this below.
+      }
+      await settleBooking(id);
+    } else {
+      await releaseBooking(id);
+    }
+
+    const after = await bookingRepo().findOne({ where: { id } });
+    if (after?.status === "confirmed") {
+      res.status(409).json({
+        message: "Your payment just went through, so this booking is confirmed.",
+      });
+      return;
+    }
+
+    res.json({ data: { id, status: "cancelled" } });
+    return;
+  }
+
+    // Paid booking: refund FIRST. If the refund fails the booking stays confirmed and the customer can try again. The refund is idempotent, so a retry never pays twice.
+  let refunded = false;
+
+  if (booking.status === "confirmed") {
+    if (booking.event.eventDate.getTime() <= Date.now()) {
+      res.status(409).json({
+        message: "This event has already started, so the booking can no longer be cancelled.",
+      });
+      return;
+    }
+
+    if (booking.paymentIntentId && !booking.refundedAt) {
+      try {
+        await refundBooking(booking, booking.paymentIntentId);
+        refunded = true;
+      } catch (refundError) {
+        console.error("Refund failed:", refundError);
+        res.status(502).json({
+          message: "The refund could not be made. Nothing was cancelled. Please try again.",
+        });
+        return;
+      }
+    }
   }
 
   try {
@@ -230,7 +452,7 @@ router.post("/:id/cancel", async (req, res) => {
     throw error;
   }
 
-  res.json({ data: { id, status: "cancelled" } });
+  res.json({ data: { id, status: "cancelled", refunded } });
 });
 
 export default router;

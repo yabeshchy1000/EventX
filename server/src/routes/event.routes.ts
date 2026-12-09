@@ -16,7 +16,7 @@ const listSchema = z.object({
   categoryId: z.coerce.number().int().positive().optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
-  includePast: z.enum(["true", "false"]).optional(),
+  includePast: z.enum(["true", "false", "only"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });
@@ -59,7 +59,9 @@ router.get("/", async (req, res) => {
     .createQueryBuilder("event")
     .leftJoinAndSelect("event.category", "category");
 
-  if (includePast !== "true") {
+  if (includePast === "only") {
+    qb.andWhere("event.eventDate < :now", { now: new Date() });
+  } else if (includePast !== "true") {
     qb.andWhere("event.eventDate >= :now", { now: new Date() });
   }
   if (from) qb.andWhere("event.eventDate >= :from", { from });
@@ -73,7 +75,7 @@ router.get("/", async (req, res) => {
   }
 
   const [events, total] = await qb
-    .orderBy("event.eventDate", "ASC")
+    .orderBy("event.eventDate", includePast === "only" ? "DESC" : "ASC")
     .skip((page - 1) * limit)
     .take(limit)
     .getManyAndCount();

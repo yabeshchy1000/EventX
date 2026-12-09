@@ -44,13 +44,15 @@ export const createBooking = createAsyncThunk<
 });
 
 export const cancelBooking = createAsyncThunk<
-  number,
+  { id: number; refunded: boolean },
   number,
   { rejectValue: string }
 >("bookings/cancel", async (id, { rejectWithValue }) => {
   try {
-    await api.post(`/bookings/${id}/cancel`);
-    return id;
+    const res = await api.post<{ data: { id: number; refunded: boolean } }>(
+      `/bookings/${id}/cancel`
+    );
+    return res.data.data;
   } catch (error) {
     return rejectWithValue(getErrorMessage(error));
   }
@@ -75,7 +77,7 @@ const bookingsSlice = createSlice({
         state.error = action.payload ?? "Failed to load your bookings";
       })
       .addCase(cancelBooking.fulfilled, (state, action) => {
-        const booking = state.items.find((item) => item.id === action.payload);
+        const booking = state.items.find((item) => item.id === action.payload.id);
         if (booking) {
           booking.status = "cancelled";
           booking.cancelledAt = new Date().toISOString();
@@ -86,5 +88,16 @@ const bookingsSlice = createSlice({
       .addCase(sessionEnded, () => initialState);
   },
 });
+
+// Returns the Stripe payment page URL for a pending booking
+export async function getPaymentUrl(id: number): Promise<string> {
+  const res = await api.post<{ url: string }>(`/bookings/${id}/checkout`);
+  return res.data.url;
+}
+
+// Asks the server to check with Stripe whether the booking was paid
+export async function syncBooking(id: number): Promise<void> {
+  await api.post(`/bookings/${id}/sync`);
+}
 
 export default bookingsSlice.reducer;

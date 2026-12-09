@@ -1,13 +1,6 @@
-import nodemailer from "nodemailer";
 import { env } from "../config/env.js";
 
-const transporter = nodemailer.createTransport({
-  host: env.mail.host,
-  port: env.mail.port,
-  secure: env.mail.port === 465,
-  requireTLS: env.mail.port !== 465,
-  auth: { user: env.mail.user, pass: env.mail.pass },
-});
+const BREVO_URL = "https://api.brevo.com/v3/smtp/email";
 
 function escapeHtml(value: string) {
   return value
@@ -18,10 +11,42 @@ function escapeHtml(value: string) {
     .replace(/'/g, "&#39;");
 }
 
+// Sends one email through Brevo's HTTPS API (works where SMTP ports are blocked)
+async function sendEmail(input: {
+  to: string;
+  toName: string;
+  subject: string;
+  text: string;
+  html: string;
+}) {
+  const response = await fetch(BREVO_URL, {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+      "api-key": env.mail.apiKey,
+    },
+    body: JSON.stringify({
+      sender: { name: "EventX", email: env.mail.from },
+      to: [{ email: input.to, name: input.toName }],
+      subject: input.subject,
+      textContent: input.text,
+      htmlContent: input.html,
+    }),
+    // Never let a slow mail service hang the request forever
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (!response.ok) {
+    // The body explains the problem (e.g. sender not verified). It never contains our key.
+    throw new Error(`Brevo responded ${response.status}: ${await response.text()}`);
+  }
+}
+
 export async function sendVerificationEmail(to: string, name: string, code: string) {
-  await transporter.sendMail({
-    from: env.mail.from,
+  await sendEmail({
     to,
+    toName: name,
     subject: "Your EventX verification code",
     text: `Hi ${name},\n\nYour EventX verification code is ${code}.\nIt expires in 10 minutes. If you did not request it, ignore this email.`,
     html: `

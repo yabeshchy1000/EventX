@@ -64,6 +64,9 @@ export const fetchEvents = createAsyncThunk<
     if (filters.search) params.search = filters.search;
     if (filters.categoryId) params.categoryId = filters.categoryId;
 
+    // Finished events are hidden by default; the server only needs the flag when we want them
+    if (filters.includePast) params.includePast = "only";
+
     const from = toIso(filters.from, false);
     const to = toIso(filters.to, true);
     if (from) params.from = from;

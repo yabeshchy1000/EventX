@@ -561,3 +561,30 @@ dialog.modal::backdrop { background: rgba(11, 27, 51, 0.5); }
   .booking-card { flex-wrap: wrap; }
   .booking-img { width: 100%; height: 140px; }
 }
+
+.booking-actions { display: flex; flex-direction: column; gap: 0.5rem; }
+
+.ticket-page > a { display: inline-block; margin-bottom: 0.5rem; }
+.ticket { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem; margin-top: 1rem; padding: 1.25rem 1.5rem; background: var(--surface); border: 1px solid var(--border); border-left: 6px solid var(--royal); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.ticket-main { flex: 1; min-width: 220px; }
+.ticket-main h1 { margin: 0.4rem 0 0.75rem; }
+.ticket-main p { margin: 0.25rem 0; }
+.ticket-qr { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 0.75rem; background: #fff; border: 1px dashed var(--border); border-radius: var(--radius); }
+
+/* ---------- Reviews ---------- */
+.reviews { margin-top: 2rem; }
+.review-summary { font-size: 1.05rem; }
+.stars { color: #f5a623; letter-spacing: 0.1em; }
+.review-form { margin: 1rem 0 1.5rem; padding: 1rem 1.1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.rating-pick { border: 0; padding: 0; margin: 0 0 1rem; }
+.rating-pick legend { font-weight: 600; margin-bottom: 0.25rem; padding: 0; }
+.rating-stars { display: flex; gap: 0.15rem; }
+.rating-stars label { cursor: pointer; font-size: 1.8rem; line-height: 1; color: #c9ced8; }
+.rating-stars label.on { color: #f5a623; }
+.rating-stars input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rating-stars label:focus-within { outline: 2px solid var(--royal); border-radius: 4px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.review-list { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.75rem; }
+.review-item { padding: 0.8rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.review-item p { margin: 0.35rem 0; }
+.review-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }

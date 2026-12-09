@@ -29,6 +29,7 @@ export interface EventFilters {
   categoryId: number | null;
   from: string;
   to: string;
+  includePast: boolean;
   page: number;
   limit: number;
 }

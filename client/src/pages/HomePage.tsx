@@ -24,6 +24,7 @@ export default function HomePage() {
   const categoryId = Number.isInteger(categoryParam) && categoryParam > 0 ? categoryParam : null;
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
+  const includePast = searchParams.get("past") === "1";
   const pageParam = Number(searchParams.get("page"));
   const page = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : 1;
 
@@ -67,13 +68,14 @@ export default function HomePage() {
         categoryId,
         from,
         to,
+        includePast,
         page,
         limit: PAGE_SIZE,
       })
     );
-  }, [dispatch, q, categoryId, from, to, page, invalidRange]);
+  }, [dispatch, q, categoryId, from, to, includePast, page, invalidRange]);
 
-  const hasFilters = q || categoryId || from || to;
+  const hasFilters = q || categoryId || from || to || includePast;
   const firstLoad = listStatus === "loading" && list.length === 0;
 
   return (
@@ -108,6 +110,15 @@ export default function HomePage() {
             onChange={(e) => updateParams({ to: e.target.value || null })}
           />
         </label>
+
+        <button
+          type="button"
+          className={includePast ? "btn" : "btn btn-outline"}
+          aria-pressed={includePast}
+          onClick={() => updateParams({ past: includePast ? null : "1" })}
+        >
+          {includePast ? "Back to upcoming events" : "Show finished events"}
+        </button>
 
         {hasFilters && (
           <button 
@@ -153,6 +164,7 @@ export default function HomePage() {
                   categoryId,
                   from,
                   to,
+                  includePast,
                   page,
                   limit: PAGE_SIZE,
                 })

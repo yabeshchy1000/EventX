@@ -19,6 +19,8 @@ import AdminEventFormPage from "./pages/AdminEventFormPage";
 import { fetchWishlistIds } from "./features/wishlist/wishlistSlice";
 import WishlistPage from "./pages/WishlistPage";
 import BookingsPage from "./pages/BookingsPage";
+import TicketPage from "./pages/TicketPage";
+import AdminBookingsPage from "./pages/AdminBookingsPage";
 
 export default function App() {
   const dispatch = useAppDispatch();
@@ -50,6 +52,7 @@ export default function App() {
           <Route path="admin" element={<AdminLayout />}>
             <Route index element={<AdminDashboardPage />} />
             <Route path="categories" element={<AdminCategoriesPage />} />
+            <Route path="bookings" element={<AdminBookingsPage />} />
             <Route path="events" element={<AdminEventsPage />} />
             <Route path="events/new" element={<AdminEventFormPage />} />
             <Route path="events/:id/edit" element={<AdminEventFormPage />} />
@@ -59,6 +62,7 @@ export default function App() {
         <Route element={<ProtectedRoute roles={["customer"]} />}>
           <Route path="wishlist" element={<WishlistPage />} />
           <Route path="bookings" element={<BookingsPage />} />
+          <Route path="bookings/:id" element={<TicketPage />} />
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />
